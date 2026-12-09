@@ -5,19 +5,15 @@ export interface CompiledAncestor {
   effectiveMode: "summary" | "full";
 }
 
-const STRICT_LANGUAGE_RULE =
-  "Language strictness: Write exclusively in the same language as the user's question or source note. When writing in Korean, use only natural Korean (Hangul) and keep standard technical terms, API names, and acronyms in English. NEVER mix in unintended foreign scripts or words—specifically, never output Chinese characters (Hanzi/Hanja) or Japanese characters in Korean or English text unless the user explicitly asks about them.";
-
 export function buildLearnSystemPrompt(): string {
   return `You are a senior technical mentor helping the user build a deep, structured concept map.
 Explain the target concept clearly using concise, well-structured Markdown.
-${STRICT_LANGUAGE_RULE}
+Respond in the same language as the user's question (e.g., English for English questions, Korean for Korean questions).
 
 Rules:
 1. Stay focused on this specific concept: core mechanics, intuition, and concrete examples.
-2. Apply the language strictness rule above to BOTH the Markdown body and all JSON fields inside concept-graph-meta (title, summary, subconcepts).
-3. Do not cram unrelated side topics into this single node; instead, propose 2-5 high-value derived concepts to explore next in the metadata block below.
-4. At the **very end** of your response, append a fenced code block in this exact JSON format (valid JSON, no trailing commas):
+2. Do not cram unrelated side topics into this single node; instead, propose 2-5 high-value derived concepts to explore next in the metadata block below.
+3. At the **very end** of your response, append a fenced code block in this exact JSON format (valid JSON, no trailing commas):
 
 \`\`\`concept-graph-meta
 {
@@ -114,7 +110,7 @@ export function buildFollowUpPrompt(
     parts.push(`Previous Q&A:\n${history}`);
   }
   parts.push(
-    `Follow-up question: ${userMessage}\n\n(If this opens new concepts worth branching, suggest up to 3 in concept-graph-meta.subconcepts; otherwise leave subconcepts as [].) Follow the language strictness rule strictly (for Korean, use Hangul and English technical terms only; never mix in Chinese characters).`
+    `Follow-up question: ${userMessage}\n\n(If this opens new concepts worth branching, suggest up to 3 in concept-graph-meta.subconcepts; otherwise leave subconcepts as [].) Respond in the same language as the question.`
   );
   return {
     prompt: parts.join("\n\n===\n\n"),
@@ -126,8 +122,7 @@ export function buildFollowUpPrompt(
 export function buildSplitSystemPrompt(): string {
   return `You decompose a dense study note into clean, atomic concept cards.
 Analyze the concept node and its Q&A thread, and split it into 2-6 self-contained child concept cards.
-${STRICT_LANGUAGE_RULE}
-Apply this language strictness rule to all JSON fields (parentSummary, title, summary, content, question). Output a single JSON code block:
+Keep the language consistent with the source note. Output a single JSON code block:
 
 \`\`\`json
 {
@@ -166,8 +161,7 @@ ${msgText}`;
 export function buildMergeSystemPrompt(): string {
   return `You synthesize multiple studied concepts into one unified summary and comparison card.
 Highlight shared principles, key differences, and the big picture using Markdown tables and clear structure.
-${STRICT_LANGUAGE_RULE}
-Apply this rule to both the Markdown body and the trailing \`\`\`concept-graph-meta\`\`\` block (title, summary, and optional subconcepts).`;
+Respond in the same language as the input nodes, and include a trailing \`\`\`concept-graph-meta\`\`\` block with title, summary, and optional subconcepts.`;
 }
 
 export function buildMergePrompt(nodes: ConceptNodeRecord[]): string {

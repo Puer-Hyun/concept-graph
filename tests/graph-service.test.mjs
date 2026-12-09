@@ -6,12 +6,6 @@ import {
   parseLearningResponse,
   parseSplitResponse,
 } from "../dist/server/graph-service.js";
-import {
-  buildFollowUpPrompt,
-  buildLearnSystemPrompt,
-  buildMergeSystemPrompt,
-  buildSplitSystemPrompt,
-} from "../dist/server/prompts.js";
 
 test("GraphService: CRUD, ancestor isolation, cycle safety, split, export", () => {
   process.env.CONCEPT_GRAPH_NO_SEED = "1";
@@ -358,41 +352,4 @@ test("Regression: expand prompt ignores chat preview placeholder, fingerprint tr
   assert.equal(spawned[0].runner, "codex");
 
   db.close();
-});
-
-test("Prompt builders enforce strict Korean/English language hygiene without Hanzi leakage", () => {
-  const learnSys = buildLearnSystemPrompt();
-  const splitSys = buildSplitSystemPrompt();
-  const mergeSys = buildMergeSystemPrompt();
-  const followUp = buildFollowUpPrompt(
-    {
-      id: "n1",
-      graphId: "g1",
-      title: "HTTP/2 멀티플렉싱",
-      question: "설명해 주세요",
-      summary: "요약",
-      content: "본문",
-      status: "learning",
-      posX: 0,
-      posY: 0,
-      runner: "pi",
-      previousContent: "",
-      previousSummary: "",
-      contentVersion: 1,
-      contextFingerprint: "",
-      createdAt: "2026-01-01T00:00:00.000Z",
-      updatedAt: "2026-01-01T00:00:00.000Z",
-    },
-    [],
-    [],
-    "조금 더 쉽게 설명해줘"
-  );
-
-  for (const sys of [learnSys, splitSys, mergeSys]) {
-    assert.ok(sys.includes("Hangul"));
-    assert.ok(sys.includes("Hanzi/Hanja"));
-    assert.ok(sys.includes("English"));
-  }
-  assert.ok(followUp.prompt.includes("Hangul and English technical terms only"));
-  assert.ok(followUp.prompt.includes("never mix in Chinese characters"));
 });
