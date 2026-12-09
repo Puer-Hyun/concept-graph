@@ -46,7 +46,7 @@ export function McpModal({
     {
       id: "claude",
       label: "Claude Code MCP registration",
-      cmd: `claude mcp add concept-graph -- node ${quotedCli} mcp`,
+      cmd: `claude mcp add -s user concept-graph -- node ${quotedCli} mcp`,
     },
     {
       id: "codex",
@@ -56,7 +56,7 @@ export function McpModal({
     {
       id: "agy",
       label: "Antigravity (Agy) MCP registration",
-      cmd: `agy mcp add concept-graph -- node ${quotedCli} mcp`,
+      cmd: `agy mcp add concept-graph node ${quotedCli} mcp`,
     },
   ];
 

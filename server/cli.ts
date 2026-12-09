@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createAppServer } from "./app.js";
@@ -16,28 +17,50 @@ function getArgValue(args: string[], flag: string): string | undefined {
   return undefined;
 }
 
+function resolveStableNodePath(): string {
+  if (process.platform === "darwin") {
+    for (const candidate of ["/opt/homebrew/bin/node", "/usr/local/bin/node"]) {
+      if (fs.existsSync(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return process.execPath || "node";
+}
+
 function buildAgentSetupCommands() {
+  const nodeBin = resolveStableNodePath();
   const cliPath = path.resolve(__dirname, "cli.js");
   return [
     {
       agent: "Pi",
       cmd: "pi",
-      args: ["mcp", "add", "concept-graph", "--", "node", cliPath, "mcp"],
+      args: ["mcp", "add", "concept-graph", "--", nodeBin, cliPath, "mcp"],
     },
     {
       agent: "Claude Code",
       cmd: "claude",
-      args: ["mcp", "add", "concept-graph", "--", "node", cliPath, "mcp"],
+      args: [
+        "mcp",
+        "add",
+        "-s",
+        "user",
+        "concept-graph",
+        "--",
+        nodeBin,
+        cliPath,
+        "mcp",
+      ],
     },
     {
       agent: "Codex",
       cmd: "codex",
-      args: ["mcp", "add", "concept-graph", "--", "node", cliPath, "mcp"],
+      args: ["mcp", "add", "concept-graph", "--", nodeBin, cliPath, "mcp"],
     },
     {
       agent: "Antigravity (Agy)",
       cmd: "agy",
-      args: ["mcp", "add", "concept-graph", "--", "node", cliPath, "mcp"],
+      args: ["mcp", "add", "concept-graph", nodeBin, cliPath, "mcp"],
     },
   ];
 }
