@@ -88,15 +88,37 @@ export function NodeDrawer({
   }, [node?.id, node?.title]);
 
   useEffect(() => {
-    if (!isExpanded) return;
+    if (!node) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.isComposing) return;
+      if (e.key === "Escape" && isExpanded) {
         setIsExpanded(false);
+        return;
+      }
+      if (
+        (e.key === "f" || e.key === "F") &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey
+      ) {
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable ||
+            Boolean(target.closest('[contenteditable="true"]')))
+        ) {
+          return;
+        }
+        e.preventDefault();
+        setIsExpanded((v) => !v);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isExpanded]);
+  }, [node, isExpanded]);
 
   useEffect(() => {
     if (!node) {
@@ -197,8 +219,8 @@ export function NodeDrawer({
                 onClick={() => setIsExpanded((v) => !v)}
                 title={
                   isExpanded
-                    ? "Restore side drawer (Esc)"
-                    : "Expand to full screen"
+                    ? "Restore side drawer (F or Esc)"
+                    : "Expand to full screen (F)"
                 }
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-700 hover:text-white"
               >
@@ -213,6 +235,9 @@ export function NodeDrawer({
                     Expand
                   </>
                 )}
+                <kbd className="ml-0.5 rounded bg-slate-900/80 px-1 text-[10px] text-slate-400">
+                  F
+                </kbd>
               </button>
               <button
                 type="button"
