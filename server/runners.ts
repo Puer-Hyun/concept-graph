@@ -3,7 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import type { RunnerId, RunnerInfo, RunnerOptions } from "../shared/types.js";
+import type {
+  RunnerId,
+  RunnerInfo,
+  RunnerModelOption,
+  RunnerModelsResponse,
+  RunnerOptions,
+} from "../shared/types.js";
 
 export const VALID_RUNNER_IDS = [
   "pi",
@@ -14,6 +20,355 @@ export const VALID_RUNNER_IDS = [
 ] as const;
 
 const VALID_RUNNER_SET = new Set<string>(VALID_RUNNER_IDS);
+
+export const VALID_EFFORT_LEVELS = new Set<string>([
+  "none",
+  "off",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+  "ultra",
+]);
+
+export function sanitizeEffort(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null || raw === "") {
+    return undefined;
+  }
+  if (typeof raw !== "string") {
+    throw new Error(`Invalid reasoning effort '${String(raw)}'.`);
+  }
+  const normalized = raw.trim().toLowerCase();
+  if (!normalized) return undefined;
+  if (!VALID_EFFORT_LEVELS.has(normalized)) {
+    throw new Error(
+      `Invalid reasoning effort '${raw}'. Allowed levels: ${Array.from(VALID_EFFORT_LEVELS).join(", ")}`
+    );
+  }
+  return normalized;
+}
+
+export function sanitizeModel(raw: unknown): string | undefined {
+  if (raw === undefined || raw === null || raw === "") {
+    return undefined;
+  }
+  if (typeof raw !== "string") {
+    throw new Error(`Invalid model '${String(raw)}'.`);
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith("-") || /[\r\n\0]/.test(trimmed)) {
+    throw new Error(`Invalid model '${trimmed}'.`);
+  }
+  return trimmed;
+}
+
+const ANSI_ESCAPE_RE = /\x1B\[[0-9;?]*[ -/]*[@-~]/g;
+const FIXED_EFFORT_SUFFIX_RE = /-(none|low|medium|high|xhigh|max)$/i;
+const SAFE_MODEL_ID_RE = /^[a-zA-Z0-9._:/-]+$/;
+
+function cleanCliLines(stdout: string): string[] {
+  return stdout
+    .replace(ANSI_ESCAPE_RE, "")
+    .split("\n")
+    .map((line) => {
+      const segments = line.split("\r");
+      return (segments[segments.length - 1] ?? "").trim();
+    })
+    .filter((line) => line.length > 0);
+}
+
+export function parseAgyModelsOutput(stdout: string): RunnerModelOption[] {
+  const results: RunnerModelOption[] = [];
+  const seen = new Set<string>();
+  for (const line of cleanCliLines(stdout)) {
+    if (line.includes("Fetching available models")) continue;
+    const match = line.match(/^(\S+)(?:\t+|\s{2,})(.+)$/);
+    const id = (match ? match[1] : line).trim();
+    const label = (match ? match[2] : id).trim();
+    if (!SAFE_MODEL_ID_RE.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    if (FIXED_EFFORT_SUFFIX_RE.test(id)) {
+      results.push({ id, label, efforts: [] });
+    } else {
+      results.push({ id, label });
+    }
+  }
+  return results;
+}
+
+export function parsePiModelsOutput(stdout: string): RunnerModelOption[] {
+  const results: RunnerModelOption[] = [];
+  const seen = new Set<string>();
+  for (const line of cleanCliLines(stdout)) {
+    const cols = line.split(/\s+/);
+    if (cols.length < 2) continue;
+    if (cols[0].toLowerCase() === "provider" && cols[1].toLowerCase() === "model") {
+      continue;
+    }
+    const provider = cols[0];
+    const model = cols[1];
+    const id = `${provider}/${model}`;
+    if (!SAFE_MODEL_ID_RE.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    const thinking = cols[4]?.toLowerCase();
+    const efforts =
+      thinking === "yes"
+        ? ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+        : [];
+    results.push({
+      id,
+      label: `${model} (${provider})`,
+      efforts,
+    });
+  }
+  return results;
+}
+
+export function parseCodexModelsCache(rawJson: string): RunnerModelOption[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return [];
+  }
+  if (!parsed || typeof parsed !== "object") return [];
+  const rawModels = (parsed as { models?: unknown }).models;
+  if (!Array.isArray(rawModels)) return [];
+
+  const results: RunnerModelOption[] = [];
+  const seen = new Set<string>();
+  for (const item of rawModels) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as {
+      slug?: unknown;
+      display_name?: unknown;
+      visibility?: unknown;
+      supported_reasoning_levels?: unknown;
+    };
+    const slug = typeof rec.slug === "string" ? rec.slug.trim() : "";
+    if (!slug || !SAFE_MODEL_ID_RE.test(slug) || rec.visibility === "hide") {
+      continue;
+    }
+    if (seen.has(slug)) continue;
+    seen.add(slug);
+    const label =
+      typeof rec.display_name === "string" && rec.display_name.trim()
+        ? rec.display_name.trim()
+        : slug;
+    const efforts = Array.isArray(rec.supported_reasoning_levels)
+      ? rec.supported_reasoning_levels
+          .map((lvl) =>
+            lvl && typeof lvl === "object" && typeof (lvl as { effort?: unknown }).effort === "string"
+              ? (lvl as { effort: string }).effort.trim().toLowerCase()
+              : ""
+          )
+          .filter((e) => e.length > 0 && VALID_EFFORT_LEVELS.has(e))
+      : undefined;
+    results.push({
+      id: slug,
+      label,
+      ...(efforts && efforts.length > 0 ? { efforts } : {}),
+    });
+  }
+  return results;
+}
+
+const MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
+const modelCatalogCache = new Map<
+  string,
+  { expiresAt: number; value: RunnerModelsResponse }
+>();
+
+function readCodexDefaultModel(codexHome: string): string | undefined {
+  const cfgPath = path.join(codexHome, "config.toml");
+  if (!fs.existsSync(cfgPath)) return undefined;
+  try {
+    const raw = fs.readFileSync(cfgPath, "utf8");
+    const match = raw.match(/^\s*model\s*=\s*"([^"\r\n]+)"/m);
+    return match?.[1]?.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readClaudeDefaultModel(): string | undefined {
+  const cfgPath = path.join(os.homedir(), ".claude", "settings.json");
+  if (!fs.existsSync(cfgPath)) return undefined;
+  try {
+    const raw = JSON.parse(fs.readFileSync(cfgPath, "utf8")) as {
+      model?: unknown;
+    };
+    return typeof raw.model === "string" && raw.model.trim()
+      ? raw.model.trim()
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function discoverRunnerModels(
+  runner: RunnerId,
+  options?: { refresh?: boolean; baseUrl?: string }
+): Promise<RunnerModelsResponse> {
+  const cleanBaseUrl = options?.baseUrl?.trim().replace(/\/+$/, "") || "";
+  const cacheKey = `${runner}:${cleanBaseUrl}`;
+  const now = Date.now();
+  if (!options?.refresh) {
+    const cached = modelCatalogCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      return cached.value;
+    }
+  }
+
+  let response: RunnerModelsResponse;
+
+  if (runner === "agy") {
+    const effortLevels = ["low", "medium", "high", "xhigh", "max"];
+    let models: RunnerModelOption[] = [];
+    const binInfo = resolveRunnerBinary("agy");
+    if (binInfo.resolved) {
+      try {
+        const res = await spawnCli(binInfo.resolved, ["models"], {
+          timeoutMs: 8_000,
+        });
+        if (res.code === 0 && res.stdout) {
+          models = parseAgyModelsOutput(res.stdout);
+        }
+      } catch {
+        models = [];
+      }
+    }
+    response = {
+      runner,
+      models,
+      effortLevels,
+      effortLabel: "Effort",
+    };
+  } else if (runner === "pi") {
+    const effortLevels = [
+      "off",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ];
+    let models: RunnerModelOption[] = [];
+    const binInfo = resolveRunnerBinary("pi");
+    if (binInfo.resolved) {
+      try {
+        const res = await spawnCli(binInfo.resolved, ["--list-models"], {
+          timeoutMs: 8_000,
+        });
+        if (res.code === 0 && res.stdout) {
+          models = parsePiModelsOutput(res.stdout);
+        }
+      } catch {
+        models = [];
+      }
+    }
+    response = {
+      runner,
+      models,
+      effortLevels,
+      effortLabel: "Thinking",
+    };
+  } else if (runner === "codex") {
+    const codexHome =
+      process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
+    const defaultModel = readCodexDefaultModel(codexHome);
+    let models: RunnerModelOption[] = [];
+    const cachePath = path.join(codexHome, "models_cache.json");
+    if (fs.existsSync(cachePath)) {
+      try {
+        models = parseCodexModelsCache(fs.readFileSync(cachePath, "utf8"));
+      } catch {
+        models = [];
+      }
+    }
+    if (defaultModel && !models.some((m) => m.id === defaultModel)) {
+      models.unshift({ id: defaultModel, label: defaultModel });
+    }
+    response = {
+      runner,
+      models,
+      defaultModel,
+      effortLevels: ["low", "medium", "high", "xhigh", "max"],
+      effortLabel: "Effort",
+    };
+  } else if (runner === "claude") {
+    const defaultModel = readClaudeDefaultModel();
+    const models: RunnerModelOption[] = [
+      { id: "sonnet", label: "Claude Sonnet (sonnet)" },
+      { id: "opus", label: "Claude Opus (opus)" },
+      { id: "haiku", label: "Claude Haiku (haiku)" },
+    ];
+    if (defaultModel && !models.some((m) => m.id === defaultModel)) {
+      models.unshift({ id: defaultModel, label: defaultModel });
+    }
+    response = {
+      runner,
+      models,
+      defaultModel,
+      effortLevels: ["low", "medium", "high", "xhigh", "max"],
+      effortLabel: "Effort",
+    };
+  } else {
+    // openai-compat
+    const envBaseUrl = (
+      process.env.CONCEPT_GRAPH_OPENAI_BASE_URL || "http://127.0.0.1:11434/v1"
+    ).replace(/\/+$/, "");
+    const baseUrl = cleanBaseUrl || envBaseUrl;
+    const defaultModel = process.env.CONCEPT_GRAPH_OPENAI_MODEL || "qwen2.5:14b";
+    let models: RunnerModelOption[] = [];
+    try {
+      const parsedUrl = new URL(`${baseUrl}/models`);
+      if (parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:") {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 2000);
+        try {
+          const res = await fetch(parsedUrl.toString(), {
+            signal: controller.signal,
+          });
+          if (res.ok) {
+            const payload = (await res.json()) as {
+              data?: Array<{ id?: unknown }>;
+            };
+            if (Array.isArray(payload.data)) {
+              const seen = new Set<string>();
+              for (const item of payload.data) {
+                const id = typeof item?.id === "string" ? item.id.trim() : "";
+                if (!id || seen.has(id)) continue;
+                seen.add(id);
+                models.push({ id, label: id });
+              }
+            }
+          }
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    } catch {
+      models = [];
+    }
+    response = {
+      runner,
+      models,
+      defaultModel,
+      effortLevels: [],
+    };
+  }
+
+  modelCatalogCache.set(cacheKey, {
+    expiresAt: now + MODEL_CACHE_TTL_MS,
+    value: response,
+  });
+  return response;
+}
 
 export function parseRunnerId(raw: unknown): RunnerId {
   if (raw === undefined || raw === null || raw === "") {
@@ -199,6 +554,8 @@ export async function runLearningPrompt(
 ): Promise<{ text: string; runner: RunnerId }> {
   const timeoutMs = params.timeoutMs ?? 120_000;
   const runner = parseRunnerId(params.runner);
+  const model = sanitizeModel(params.model);
+  const effort = sanitizeEffort(params.effort);
 
   if (runner === "openai-compat") {
     const envBaseUrl = (
@@ -207,8 +564,8 @@ export async function runLearningPrompt(
     const requestedBaseUrl = params.baseUrl?.trim().replace(/\/+$/, "");
     const baseUrl = requestedBaseUrl || envBaseUrl;
 
-    const model =
-      params.model || process.env.CONCEPT_GRAPH_OPENAI_MODEL || "qwen2.5:14b";
+    const resolvedModel =
+      model || process.env.CONCEPT_GRAPH_OPENAI_MODEL || "qwen2.5:14b";
 
     // Never leak server env API key to a caller-specified arbitrary URL
     const isDefaultEndpoint = !requestedBaseUrl || requestedBaseUrl === envBaseUrl;
@@ -231,7 +588,7 @@ export async function runLearningPrompt(
         headers,
         signal: controller.signal,
         body: JSON.stringify({
-          model,
+          model: resolvedModel,
           messages: [
             { role: "system", content: params.systemPrompt },
             { role: "user", content: params.prompt },
@@ -277,7 +634,8 @@ export async function runLearningPrompt(
       "--system-prompt",
       params.systemPrompt,
     ];
-    if (params.model) args.push("--model", params.model);
+    if (model) args.push("--model", model);
+    if (effort) args.push("--thinking", effort);
     args.push(params.prompt);
     const res = await spawnCli(bin, args, { timeoutMs });
     const text = res.stdout.trim();
@@ -303,7 +661,8 @@ export async function runLearningPrompt(
       "--system-prompt",
       params.systemPrompt,
     ];
-    if (params.model) args.push("--model", params.model);
+    if (model) args.push("--model", model);
+    if (effort) args.push("--effort", effort);
     args.push(params.prompt);
     const res = await spawnCli(bin, args, { timeoutMs });
     const text = res.stdout.trim();
@@ -332,7 +691,8 @@ export async function runLearningPrompt(
       "-o",
       tmpOut,
     ];
-    if (params.model) args.push("--model", params.model);
+    if (model) args.push("--model", model);
+    if (effort) args.push("-c", `model_reasoning_effort="${effort}"`);
     args.push("-");
     const combinedPrompt = `${params.systemPrompt}\n\n---\n\n${params.prompt}`;
     try {
@@ -365,7 +725,8 @@ export async function runLearningPrompt(
 
   // agy
   const args = ["-p", "--output-format", "text", "--disable-slash-commands"];
-  if (params.model) args.push("--model", params.model);
+  if (model) args.push("--model", model);
+  if (effort) args.push("--effort", effort);
   const combinedPrompt = `${params.systemPrompt}\n\n---\n\n${params.prompt}`;
   args.push(combinedPrompt);
   const res = await spawnCli(bin, args, { timeoutMs });

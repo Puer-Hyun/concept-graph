@@ -9,7 +9,9 @@ import type {
   GraphSnapshot,
   NodeMessageRecord,
   NodeStatus,
+  RunnerId,
   RunnerInfo,
+  RunnerModelsResponse,
   RunnerOptions,
   ServerInfo,
   WsServerEvent,
@@ -31,6 +33,18 @@ async function reqJson<T>(url: string, init?: RequestInit): Promise<T> {
 export const api = {
   getInfo: () => reqJson<ServerInfo>("/api/info"),
   getRunners: () => reqJson<{ runners: RunnerInfo[] }>("/api/runners"),
+  getRunnerModels: (
+    runner: RunnerId,
+    opts?: { refresh?: boolean; baseUrl?: string }
+  ) => {
+    const params = new URLSearchParams();
+    if (opts?.refresh) params.set("refresh", "1");
+    if (opts?.baseUrl) params.set("baseUrl", opts.baseUrl);
+    const qs = params.toString();
+    return reqJson<RunnerModelsResponse>(
+      `/api/runners/${encodeURIComponent(runner)}/models${qs ? `?${qs}` : ""}`
+    );
+  },
   listGraphs: () => reqJson<{ graphs: GraphRecord[] }>("/api/graphs"),
   createGraph: (title: string, description = "") =>
     reqJson<{ graph: GraphRecord }>("/api/graphs", {

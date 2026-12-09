@@ -21,6 +21,7 @@ import {
 } from "./prompts.js";
 import {
   detectRunners,
+  discoverRunnerModels,
   parseRunnerId,
   runLearningPrompt,
 } from "./runners.js";
@@ -142,6 +143,26 @@ export function createAppServer(options?: { dbPath?: string }): AppServerHandle 
     try {
       const runners = await detectRunners();
       res.json({ runners });
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  app.get("/api/runners/:id/models", async (req, res) => {
+    let runner: RunnerId;
+    try {
+      runner = parseRunnerId(req.params.id);
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+      return;
+    }
+    const refresh =
+      req.query.refresh === "1" || req.query.refresh === "true";
+    const baseUrl =
+      typeof req.query.baseUrl === "string" ? req.query.baseUrl : undefined;
+    try {
+      const catalog = await discoverRunnerModels(runner, { refresh, baseUrl });
+      res.json(catalog);
     } catch (err) {
       res.status(500).json({ error: (err as Error).message });
     }
@@ -387,6 +408,7 @@ export function createAppServer(options?: { dbPath?: string }): AppServerHandle 
       const runRes = await runLearningPrompt({
         runner,
         model: req.body?.model,
+        effort: req.body?.effort,
         baseUrl: req.body?.baseUrl,
         apiKey: req.body?.apiKey,
         systemPrompt: buildSplitSystemPrompt(),
@@ -570,6 +592,7 @@ export function createAppServer(options?: { dbPath?: string }): AppServerHandle 
       const runRes = await runLearningPrompt({
         runner,
         model: req.body?.model,
+        effort: req.body?.effort,
         baseUrl: req.body?.baseUrl,
         apiKey: req.body?.apiKey,
         systemPrompt: buildLearnSystemPrompt(),
@@ -673,6 +696,7 @@ export function createAppServer(options?: { dbPath?: string }): AppServerHandle 
       const runRes = await runLearningPrompt({
         runner,
         model: req.body?.model,
+        effort: req.body?.effort,
         baseUrl: req.body?.baseUrl,
         apiKey: req.body?.apiKey,
         systemPrompt: buildLearnSystemPrompt(),
@@ -788,6 +812,7 @@ export function createAppServer(options?: { dbPath?: string }): AppServerHandle 
       const runRes = await runLearningPrompt({
         runner,
         model: req.body?.model,
+        effort: req.body?.effort,
         baseUrl: req.body?.baseUrl,
         apiKey: req.body?.apiKey,
         systemPrompt: buildLearnSystemPrompt(),
@@ -861,6 +886,7 @@ export function createAppServer(options?: { dbPath?: string }): AppServerHandle 
       const runRes = await runLearningPrompt({
         runner,
         model: req.body?.model,
+        effort: req.body?.effort,
         baseUrl: req.body?.baseUrl,
         apiKey: req.body?.apiKey,
         systemPrompt: buildMergeSystemPrompt(),

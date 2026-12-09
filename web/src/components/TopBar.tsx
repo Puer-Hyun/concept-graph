@@ -6,6 +6,7 @@ import {
   Network,
   Plug,
   Plus,
+  RefreshCw,
   Settings2,
   Trash2,
   Wifi,
@@ -16,6 +17,7 @@ import type {
   NodeStatus,
   RunnerId,
   RunnerInfo,
+  RunnerModelsResponse,
   RunnerOptions,
 } from "@shared/types";
 import type { LayoutDirection } from "../layout";
@@ -29,9 +31,13 @@ interface TopBarProps {
   runners: RunnerInfo[];
   activeRunner: RunnerId;
   runnerOptions: RunnerOptions;
+  activeModelCatalog?: RunnerModelsResponse;
+  loadingModels?: boolean;
+  onRefreshModels: () => void;
   onSelectRunner: (runner: RunnerId) => void;
   onUpdateActiveRunnerSettings: (patch: {
     model?: string;
+    effort?: string;
     baseUrl?: string;
     apiKey?: string;
   }) => void;
@@ -57,6 +63,9 @@ export function TopBar({
   runners,
   activeRunner,
   runnerOptions,
+  activeModelCatalog,
+  loadingModels = false,
+  onRefreshModels,
   onSelectRunner,
   onUpdateActiveRunnerSettings,
   direction,
@@ -74,6 +83,34 @@ export function TopBar({
   const [showSettings, setShowSettings] = useState(false);
 
   const activeInfo = runners.find((r) => r.id === activeRunner);
+  const modelOptions = activeModelCatalog?.models ?? [];
+  const selectedModelEntry = modelOptions.find(
+    (m) => m.id === runnerOptions.model
+  );
+  const effectiveEffortLevels =
+    selectedModelEntry?.efforts !== undefined
+      ? selectedModelEntry.efforts
+      : activeModelCatalog?.effortLevels ?? [];
+  const effortLabel = activeModelCatalog?.effortLabel || "Effort";
+  const hasCustomModel = Boolean(runnerOptions.model && !selectedModelEntry);
+
+  const handleModelChange = (nextModelRaw: string) => {
+    const nextModel = nextModelRaw || undefined;
+    const nextEntry = modelOptions.find((m) => m.id === nextModel);
+    const nextEfforts =
+      nextEntry?.efforts !== undefined
+        ? nextEntry.efforts
+        : activeModelCatalog?.effortLevels ?? [];
+    const keepEffort =
+      runnerOptions.effort && nextEfforts.includes(runnerOptions.effort)
+        ? runnerOptions.effort
+        : undefined;
+    onUpdateActiveRunnerSettings({
+      model: nextModel,
+      effort: nextEfforts.length === 0 ? undefined : keepEffort,
+    });
+  };
+
   const billingBadge =
     activeRunner === "openai-compat"
       ? runnerOptions.baseUrl &&
@@ -130,11 +167,12 @@ export function TopBar({
         )}
       </div>
 
-      {/* Center: Runner Selector + Primary Ask */}
-      <div className="flex items-center gap-2">
+      {/* Center: Runner + Model + Effort Selector + Primary Ask */}
+      <div className="flex min-w-0 items-center gap-2">
         <div className="relative flex items-center rounded-lg border border-slate-700 bg-slate-900/90 px-2 py-1">
-          <Bot className="mr-1.5 h-3.5 w-3.5 text-indigo-400" />
+          <Bot className="mr-1.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
           <select
+            aria-label="Runner"
             value={activeRunner}
             onChange={(e) => onSelectRunner(e.target.value as RunnerId)}
             className="bg-transparent pr-1 text-xs font-medium text-slate-100 outline-none"
@@ -146,34 +184,109 @@ export function TopBar({
               </option>
             ))}
           </select>
-          <span className="hidden rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400 lg:inline">
+
+          <span className="mx-1.5 hidden h-3.5 w-px bg-slate-700 sm:inline-block" />
+
+          <select
+            aria-label="Model"
+            value={runnerOptions.model ?? ""}
+            onChange={(e) => handleModelChange(e.target.value)}
+            title={
+              runnerOptions.model
+                ? `Model: ${runnerOptions.model}`
+                : activeModelCatalog?.defaultModel
+                  ? `Default model: ${activeModelCatalog.defaultModel}`
+                  : "Select model"
+            }
+            className="hidden max-w-[185px] truncate bg-transparent pr-1 text-xs text-slate-200 outline-none sm:block"
+          >
+            <option value="" className="bg-slate-900">
+              {loadingModels
+                ? "Loading models..."
+                : activeModelCatalog?.defaultModel
+                  ? `Default (${activeModelCatalog.defaultModel})`
+                  : "Default model"}
+            </option>
+            {modelOptions.map((m) => (
+              <option key={m.id} value={m.id} className="bg-slate-900">
+                {m.label}
+              </option>
+            ))}
+            {hasCustomModel && runnerOptions.model && (
+              <option value={runnerOptions.model} className="bg-slate-900">
+                {runnerOptions.model} (custom)
+              </option>
+            )}
+          </select>
+
+          {effectiveEffortLevels.length > 0 && (
+            <>
+              <span className="mx-1.5 hidden h-3.5 w-px bg-slate-700 md:inline-block" />
+              <select
+                aria-label={effortLabel}
+                value={runnerOptions.effort ?? ""}
+                onChange={(e) =>
+                  onUpdateActiveRunnerSettings({
+                    effort: e.target.value || undefined,
+                  })
+                }
+                title={`${effortLabel} level`}
+                className="hidden max-w-[115px] bg-transparent pr-1 text-xs text-indigo-200 outline-none md:block"
+              >
+                <option value="" className="bg-slate-900">
+                  {effortLabel}: Default
+                </option>
+                {effectiveEffortLevels.map((lvl) => (
+                  <option key={lvl} value={lvl} className="bg-slate-900">
+                    {effortLabel}: {lvl}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+
+          <span className="ml-1 hidden rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400 2xl:inline">
             {billingBadge}
           </span>
           <button
             type="button"
             onClick={() => setShowSettings((v) => !v)}
-            title="Configure active runner model & endpoint"
+            title="Configure active runner model, reasoning effort & endpoint"
             className="ml-1 rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
           >
             <Settings2 className="h-3.5 w-3.5" />
           </button>
 
           {showSettings && (
-            <div className="absolute top-11 left-0 z-50 w-80 rounded-xl border border-slate-700 bg-[#111827] p-3.5 shadow-2xl">
+            <div className="absolute top-11 left-0 z-50 w-84 rounded-xl border border-slate-700 bg-[#111827] p-3.5 shadow-2xl">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-xs font-semibold text-slate-200">
                   {activeInfo?.label || activeRunner} Settings
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowSettings(false)}
-                  className="text-xs text-slate-400 hover:text-white"
-                >
-                  Close
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onRefreshModels}
+                    disabled={loadingModels}
+                    title="Refresh available models from CLI/endpoint"
+                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-indigo-300 hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${loadingModels ? "animate-spin" : ""}`}
+                    />
+                    Refresh
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowSettings(false)}
+                    className="text-xs text-slate-400 hover:text-white"
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
               <p className="mb-2.5 text-[11px] text-slate-400">
-                Settings are stored per runner so model overrides never leak across CLIs.
+                Settings are stored per runner so model & effort overrides never leak across CLIs.
               </p>
               <div className="space-y-2.5 text-xs">
                 <div>
@@ -183,19 +296,38 @@ export function TopBar({
                   <input
                     type="text"
                     value={runnerOptions.model ?? ""}
-                    onChange={(e) =>
-                      onUpdateActiveRunnerSettings({
-                        model: e.target.value || undefined,
-                      })
-                    }
+                    onChange={(e) => handleModelChange(e.target.value)}
                     placeholder={
                       activeRunner === "openai-compat"
                         ? "e.g. qwen2.5:14b"
-                        : "e.g. sonnet, o3"
+                        : activeModelCatalog?.models[0]?.id || "e.g. sonnet"
                     }
                     className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 outline-none focus:border-indigo-500"
                   />
                 </div>
+                {effectiveEffortLevels.length > 0 && (
+                  <div>
+                    <label className="mb-1 block text-slate-400">
+                      {effortLabel} level (optional)
+                    </label>
+                    <select
+                      value={runnerOptions.effort ?? ""}
+                      onChange={(e) =>
+                        onUpdateActiveRunnerSettings({
+                          effort: e.target.value || undefined,
+                        })
+                      }
+                      className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 outline-none focus:border-indigo-500"
+                    >
+                      <option value="">Default (use CLI default)</option>
+                      {effectiveEffortLevels.map((lvl) => (
+                        <option key={lvl} value={lvl}>
+                          {lvl}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 {activeRunner === "openai-compat" && (
                   <>
                     <div>
@@ -241,7 +373,7 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenAskRoot}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow hover:bg-indigo-500"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow hover:bg-indigo-500"
         >
           <Plus className="h-3.5 w-3.5" />
           New Concept

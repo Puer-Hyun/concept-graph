@@ -21,6 +21,7 @@ import type {
   NodeStatus,
   RunnerId,
   RunnerInfo,
+  RunnerModelsResponse,
   RunnerOptions,
 } from "@shared/types";
 import { api, useGraphSync } from "./api";
@@ -51,7 +52,10 @@ function loadAutoTidy(): boolean {
 interface RunnerPrefs {
   activeRunner: RunnerId;
   byRunner: Partial<
-    Record<RunnerId, { model?: string; baseUrl?: string; apiKey?: string }>
+    Record<
+      RunnerId,
+      { model?: string; effort?: string; baseUrl?: string; apiKey?: string }
+    >
   >;
 }
 
@@ -83,6 +87,12 @@ export function App() {
   const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
   const [runners, setRunners] = useState<RunnerInfo[]>([]);
   const [runnerPrefs, setRunnerPrefs] = useState<RunnerPrefs>(loadRunnerPrefs);
+  const [modelsByRunner, setModelsByRunner] = useState<
+    Partial<Record<RunnerId, RunnerModelsResponse>>
+  >({});
+  const [loadingModelsFor, setLoadingModelsFor] = useState<RunnerId | null>(
+    null
+  );
 
   const [direction, setDirection] = useState<LayoutDirection>("LR");
   const [autoTidy, setAutoTidy] = useState<boolean>(loadAutoTidy);
@@ -109,6 +119,7 @@ export function App() {
   const snapshotSeqRef = useRef(0);
   const graphsSeqRef = useRef(0);
   const busySeqRef = useRef(0);
+  const modelsSeqRef = useRef(0);
   const busyCountsRef = useRef<Map<string, number>>(new Map());
 
   const markLocalBusy = useCallback((nodeId: string, busy: boolean) => {
@@ -131,10 +142,36 @@ export function App() {
     return {
       runner: activeRunner,
       model: cfg.model,
+      effort: cfg.effort,
       baseUrl: cfg.baseUrl,
       apiKey: cfg.apiKey,
     };
   }, [activeRunner, runnerPrefs.byRunner]);
+
+  const fetchRunnerModels = useCallback(
+    async (runner: RunnerId, refresh = false) => {
+      const seq = ++modelsSeqRef.current;
+      const baseUrl = runnerPrefs.byRunner[runner]?.baseUrl;
+      setLoadingModelsFor(runner);
+      try {
+        const res = await api.getRunnerModels(runner, { refresh, baseUrl });
+        if (modelsSeqRef.current !== seq) return;
+        setModelsByRunner((prev) => ({ ...prev, [runner]: res }));
+      } catch {
+        // Keep selector usable even if dynamic discovery fails
+      } finally {
+        if (modelsSeqRef.current === seq) {
+          setLoadingModelsFor((cur) => (cur === runner ? null : cur));
+        }
+      }
+    },
+    [runnerPrefs.byRunner]
+  );
+
+  useEffect(() => {
+    if (modelsByRunner[activeRunner]) return;
+    fetchRunnerModels(activeRunner, false);
+  }, [activeRunner, modelsByRunner, fetchRunnerModels]);
 
   const updateRunnerPrefs = useCallback(
     (updater: (prev: RunnerPrefs) => RunnerPrefs) => {
@@ -722,6 +759,9 @@ export function App() {
         runners={runners}
         activeRunner={activeRunner}
         runnerOptions={runnerOptions}
+        activeModelCatalog={modelsByRunner[activeRunner]}
+        loadingModels={loadingModelsFor === activeRunner}
+        onRefreshModels={() => fetchRunnerModels(activeRunner, true)}
         onSelectRunner={(runner) =>
           updateRunnerPrefs((cur) => ({ ...cur, activeRunner: runner }))
         }
@@ -979,6 +1019,8 @@ export function App() {
         open={askModalState.open}
         parentNode={modalParentNode}
         runner={runnerOptions.runner}
+        model={runnerOptions.model}
+        effort={runnerOptions.effort}
         initialTitle={askModalState.prefillTitle}
         initialQuestion={askModalState.prefillQuestion}
         onClose={() =>

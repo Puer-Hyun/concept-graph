@@ -6,6 +6,8 @@ interface AskModalProps {
   open: boolean;
   parentNode: ConceptNodeRecord | null;
   runner: RunnerId;
+  model?: string;
+  effort?: string;
   initialQuestion?: string;
   initialTitle?: string;
   onClose: () => void;
@@ -21,6 +23,8 @@ export function AskModal({
   open,
   parentNode,
   runner,
+  model,
+  effort,
   initialQuestion = "",
   initialTitle = "",
   onClose,
@@ -151,12 +155,16 @@ export function AskModal({
             {submitting ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Running {runner}...
+                Running {runner}
+                {model ? ` · ${model}` : ""}
+                {effort ? ` (${effort})` : ""}...
               </>
             ) : (
               <>
                 <Sparkles className="h-3.5 w-3.5" />
                 Ask with {runner}
+                {model ? ` · ${model}` : ""}
+                {effort ? ` (${effort})` : ""}
               </>
             )}
           </button>

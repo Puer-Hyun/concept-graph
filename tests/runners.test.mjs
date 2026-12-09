@@ -3,8 +3,14 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import {
   detectRunners,
+  discoverRunnerModels,
+  parseAgyModelsOutput,
+  parseCodexModelsCache,
+  parsePiModelsOutput,
   parseRunnerId,
   runLearningPrompt,
+  sanitizeEffort,
+  sanitizeModel,
 } from "../dist/server/runners.js";
 
 test("detectRunners finds local agent CLIs and openai-compat with billingKind", async () => {
@@ -75,4 +81,80 @@ test("runLearningPrompt works with openai-compat and does not leak env API key t
     else process.env.CONCEPT_GRAPH_OPENAI_API_KEY = prevEnvKey;
     await new Promise((resolve) => mockServer.close(resolve));
   }
+});
+
+test("parseAgyModelsOutput strips spinners/ANSI and separates fixed-effort vs open-effort models", () => {
+  const raw = `\r⠋ Fetching available models...\n\rgemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)\ngemini-pro-orchestrator\tOrchestrator\n`;
+  const models = parseAgyModelsOutput(raw);
+  assert.equal(models.length, 2);
+  assert.deepEqual(models[0], {
+    id: "gemini-4-hydrogen-medium",
+    label: "Gemini 4 Hydrogen (Medium)",
+    efforts: [],
+  });
+  assert.deepEqual(models[1], {
+    id: "gemini-pro-orchestrator",
+    label: "Orchestrator",
+  });
+});
+
+test("parsePiModelsOutput parses provider/model IDs and thinking capability", () => {
+  const raw = `provider   model              context  max-out  thinking  images
+local      alpha-small        32K      4K       no        no
+cloud      beta-reasoner      200K     16K      yes       yes`;
+  const models = parsePiModelsOutput(raw);
+  assert.equal(models.length, 2);
+  assert.deepEqual(models[0], {
+    id: "local/alpha-small",
+    label: "alpha-small (local)",
+    efforts: [],
+  });
+  assert.equal(models[1].id, "cloud/beta-reasoner");
+  assert.ok(models[1].efforts.includes("medium"));
+  assert.ok(models[1].efforts.includes("high"));
+});
+
+test("parseCodexModelsCache filters hidden models and extracts effort levels", () => {
+  const raw = JSON.stringify({
+    models: [
+      {
+        slug: "codex-visible",
+        display_name: "Codex Visible",
+        visibility: "list",
+        supported_reasoning_levels: [{ effort: "low" }, { effort: "medium" }, { effort: "high" }],
+      },
+      {
+        slug: "codex-hidden",
+        display_name: "Hidden",
+        visibility: "hide",
+        supported_reasoning_levels: [{ effort: "low" }],
+      },
+    ],
+  });
+  const models = parseCodexModelsCache(raw);
+  assert.equal(models.length, 1);
+  assert.deepEqual(models[0], {
+    id: "codex-visible",
+    label: "Codex Visible",
+    efforts: ["low", "medium", "high"],
+  });
+});
+
+test("sanitizeModel & sanitizeEffort reject CLI injection and invalid efforts", () => {
+  assert.equal(sanitizeModel(undefined), undefined);
+  assert.equal(sanitizeModel("  gemini-4-hydrogen-medium "), "gemini-4-hydrogen-medium");
+  assert.throws(() => sanitizeModel("--malicious-flag"), /Invalid model/);
+  assert.throws(() => sanitizeModel("bad\nmodel"), /Invalid model/);
+
+  assert.equal(sanitizeEffort(""), undefined);
+  assert.equal(sanitizeEffort(" Medium "), "medium");
+  assert.throws(() => sanitizeEffort("turbo"), /Invalid reasoning effort/);
+});
+
+test("discoverRunnerModels returns aliases and effortLevels for claude", async () => {
+  const catalog = await discoverRunnerModels("claude");
+  assert.equal(catalog.runner, "claude");
+  assert.ok(catalog.models.some((m) => m.id === "sonnet"));
+  assert.ok(catalog.models.some((m) => m.id === "opus"));
+  assert.ok(catalog.effortLevels.includes("medium"));
 });

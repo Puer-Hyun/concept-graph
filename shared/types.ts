@@ -86,8 +86,23 @@ export interface RunnerInfo {
 export interface RunnerOptions {
   runner: RunnerId;
   model?: string;
+  effort?: string;
   baseUrl?: string;
   apiKey?: string;
+}
+
+export interface RunnerModelOption {
+  id: string;
+  label: string;
+  efforts?: string[];
+}
+
+export interface RunnerModelsResponse {
+  runner: RunnerId;
+  models: RunnerModelOption[];
+  defaultModel?: string;
+  effortLevels: string[];
+  effortLabel?: string;
 }
 
 export interface SubconceptSuggestion {
