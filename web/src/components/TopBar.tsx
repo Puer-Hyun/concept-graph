@@ -123,12 +123,12 @@ export function TopBar({
   return (
     <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-800/90 bg-[#0e1420]/95 px-4 backdrop-blur">
       {/* Left: Logo + Graph Switcher */}
-      <div className="flex items-center gap-2.5">
-        <div className="flex items-center gap-2 pr-1">
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2 pr-1">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/20 text-indigo-400">
             <Network className="h-4 w-4" />
           </div>
-          <span className="hidden text-sm font-bold tracking-tight text-white sm:inline">
+          <span className="hidden text-sm font-bold tracking-tight text-white lg:inline">
             ConceptGraph
           </span>
         </div>
@@ -136,7 +136,7 @@ export function TopBar({
         <select
           value={activeGraphId ?? ""}
           onChange={(e) => onSelectGraph(e.target.value)}
-          className="max-w-[220px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-100 outline-none focus:border-indigo-500"
+          className="max-w-[140px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-100 outline-none focus:border-indigo-500 xl:max-w-[220px]"
         >
           {graphs.map((g) => (
             <option key={g.id} value={g.id}>
@@ -198,7 +198,7 @@ export function TopBar({
                   ? `Default model: ${activeModelCatalog.defaultModel}`
                   : "Select model"
             }
-            className="hidden max-w-[185px] truncate bg-transparent pr-1 text-xs text-slate-200 outline-none sm:block"
+            className="hidden max-w-[145px] truncate bg-transparent pr-1 text-xs text-slate-200 outline-none sm:block xl:max-w-[190px]"
           >
             <option value="" className="bg-slate-900">
               {loadingModels
@@ -381,7 +381,7 @@ export function TopBar({
       </div>
 
       {/* Right: Filters, Layout, Export, MCP, WS */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex min-w-0 shrink-0 items-center gap-1.5">
         <select
           value={statusFilter}
           onChange={(e) =>

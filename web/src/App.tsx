@@ -36,7 +36,10 @@ import { NodeDrawer } from "./components/NodeDrawer";
 import { AskModal } from "./components/AskModal";
 import { McpModal } from "./components/McpModal";
 
-const RUNNER_PREFS_KEY = "concept-graph:runner-prefs-v2";
+const RUNNER_PREFS_KEY = "concept-graph:runner-prefs-v3";
+const LEGACY_RUNNER_PREFS_KEY = "concept-graph:runner-prefs-v2";
+const DEFAULT_RUNNER: RunnerId = "agy";
+const DEFAULT_AGY_MODEL = "gemini-4-hydrogen-medium";
 const AUTO_TIDY_KEY = "concept-graph:auto-tidy";
 
 function loadAutoTidy(): boolean {
@@ -71,10 +74,26 @@ function loadRunnerPrefs(): RunnerPrefs {
         };
       }
     }
+    // v2 → v3: 러너별 설정은 유지하고 기본 러너만 agy + hydrogen-medium으로 전환
+    const legacy = localStorage.getItem(LEGACY_RUNNER_PREFS_KEY);
+    if (legacy) {
+      const parsed = JSON.parse(legacy) as RunnerPrefs;
+      const byRunner = parsed?.byRunner || {};
+      return {
+        activeRunner: DEFAULT_RUNNER,
+        byRunner: {
+          ...byRunner,
+          agy: { ...byRunner.agy, model: DEFAULT_AGY_MODEL, effort: undefined },
+        },
+      };
+    }
   } catch {
     // ignore
   }
-  return { activeRunner: "pi", byRunner: {} };
+  return {
+    activeRunner: DEFAULT_RUNNER,
+    byRunner: { agy: { model: DEFAULT_AGY_MODEL } },
+  };
 }
 
 const nodeTypes = {
@@ -747,7 +766,7 @@ export function App() {
     snapshot?.nodes.find((n) => n.id === askModalState.parentNodeId) ?? null;
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0b0f17]">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[#0b0f17]">
       <TopBar
         graphs={graphs}
         activeGraphId={activeGraphId}
@@ -803,8 +822,8 @@ export function App() {
         wsConnected={wsConnected}
       />
 
-      <div className="relative flex min-h-0 flex-1">
-        <div className="relative h-full min-h-0 flex-1">
+      <div className="relative flex min-h-0 min-w-0 w-full flex-1 overflow-hidden">
+        <div className="relative h-full min-h-0 min-w-0 flex-1 overflow-hidden">
           <ReactFlow
             nodes={flowNodes}
             edges={flowEdges}

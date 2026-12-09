@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentPropsWithoutRef,
+  type FormEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkCjkFriendly from "remark-cjk-friendly";
@@ -29,6 +36,38 @@ import type {
   RunnerId,
 } from "@shared/types";
 import { api } from "../api";
+
+const DRAWER_WIDTH_KEY = "concept-graph:drawer-width";
+const DEFAULT_DRAWER_WIDTH = 520;
+const MIN_DRAWER_WIDTH = 320;
+const MAX_DRAWER_WIDTH = 960;
+
+function clampDrawerWidth(width: number): number {
+  return Math.max(MIN_DRAWER_WIDTH, Math.min(MAX_DRAWER_WIDTH, Math.round(width)));
+}
+
+function loadDrawerWidth(): number {
+  try {
+    const raw = localStorage.getItem(DRAWER_WIDTH_KEY);
+    if (raw) {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed)) {
+        return clampDrawerWidth(parsed);
+      }
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return DEFAULT_DRAWER_WIDTH;
+}
+
+const markdownComponents = {
+  table: ({ children, ...props }: ComponentPropsWithoutRef<"table">) => (
+    <div className="my-3 w-full overflow-x-auto">
+      <table {...props}>{children}</table>
+    </div>
+  ),
+};
 
 interface NodeDrawerProps {
   node: ConceptNodeRecord | null;
@@ -77,7 +116,17 @@ export function NodeDrawer({
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [viewTab, setViewTab] = useState<"current" | "previous">("current");
   const [isExpanded, setIsExpanded] = useState(false);
+  const [drawerWidth, setDrawerWidth] = useState<number>(loadDrawerWidth);
+  const [isResizing, setIsResizing] = useState(false);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     setTitleDraft(node?.title ?? "");
@@ -181,16 +230,85 @@ export function NodeDrawer({
 
   const hasPrevious = Boolean(node.previousContent && node.previousContent.trim());
 
+  const handleResizeMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (isExpanded) return;
+    e.preventDefault();
+    dragCleanupRef.current?.();
+    const startX = e.clientX;
+    const startWidth = drawerWidth;
+    let latestWidth = startWidth;
+    setIsResizing(true);
+
+    const onMouseMove = (ev: MouseEvent) => {
+      latestWidth = clampDrawerWidth(startWidth + (startX - ev.clientX));
+      setDrawerWidth(latestWidth);
+    };
+
+    const stopResize = () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", stopResize);
+      dragCleanupRef.current = null;
+      setIsResizing(false);
+      try {
+        localStorage.setItem(DRAWER_WIDTH_KEY, String(latestWidth));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    dragCleanupRef.current = () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", stopResize);
+    };
+
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", stopResize);
+  };
+
+  const handleResizeReset = () => {
+    setDrawerWidth(DEFAULT_DRAWER_WIDTH);
+    try {
+      localStorage.setItem(DRAWER_WIDTH_KEY, String(DEFAULT_DRAWER_WIDTH));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   return (
     <aside
+      style={
+        isExpanded
+          ? undefined
+          : {
+              width: `${drawerWidth}px`,
+              maxWidth: "min(75vw, calc(100% - 120px))",
+              minWidth: `${MIN_DRAWER_WIDTH}px`,
+            }
+      }
       className={
         isExpanded
-          ? "absolute inset-0 z-30 flex h-full w-full flex-col bg-[#0d131f]"
-          : "relative z-20 flex h-full w-[420px] max-w-[45vw] min-w-[320px] shrink-0 flex-col border-l border-slate-800 bg-[#0d131f]"
+          ? "absolute inset-0 z-30 flex h-full w-full flex-col overflow-hidden bg-[#0d131f]"
+          : "relative z-20 flex h-full shrink-0 flex-col overflow-hidden border-l border-slate-800 bg-[#0d131f]"
       }
     >
+      {!isExpanded && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize side drawer"
+          title="Drag to resize · Double-click to reset width"
+          onMouseDown={handleResizeMouseDown}
+          onDoubleClick={handleResizeReset}
+          className={`absolute top-0 bottom-0 left-0 z-30 w-1.5 cursor-col-resize transition-colors ${
+            isResizing
+              ? "bg-indigo-500/70"
+              : "bg-transparent hover:bg-indigo-400/40"
+          }`}
+        />
+      )}
+
       {/* Header: Ancestor Breadcrumb + Expand/Restore + Close */}
-      <div className="border-b border-slate-800/90 px-4 py-3">
+      <div className="shrink-0 border-b border-slate-800/90 px-4 py-3">
         <div className={isExpanded ? "mx-auto w-full max-w-4xl" : ""}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-400">
@@ -380,10 +498,10 @@ export function NodeDrawer({
       <div
         ref={contentRef}
         onMouseUp={handleMouseUp}
-        className="flex-1 overflow-y-auto px-4 py-4"
+        className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-4"
       >
         <div
-          className={`space-y-3.5 ${
+          className={`min-w-0 space-y-3.5 ${
             isExpanded ? "mx-auto w-full max-w-4xl" : ""
           }`}
         >
@@ -563,7 +681,10 @@ export function NodeDrawer({
 
         {node.content ? (
           <div className="cg-markdown">
-            <ReactMarkdown remarkPlugins={[remarkGfm, remarkCjkFriendly]}>
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm, remarkCjkFriendly]}
+              components={markdownComponents}
+            >
               {viewTab === "previous" && hasPrevious
                 ? node.previousContent
                 : node.content}
@@ -620,7 +741,10 @@ export function NodeDrawer({
                 </div>
                 {m.role === "assistant" ? (
                   <div className="cg-markdown">
-                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkCjkFriendly]}>
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm, remarkCjkFriendly]}
+                      components={markdownComponents}
+                    >
                       {m.content}
                     </ReactMarkdown>
                   </div>
@@ -644,7 +768,7 @@ export function NodeDrawer({
       {/* Footer: Follow-up Chat Input */}
       <form
         onSubmit={handleChatSubmit}
-        className="border-t border-slate-800 bg-[#0b101b] p-3"
+        className="shrink-0 border-t border-slate-800 bg-[#0b101b] p-3"
       >
         <div className={isExpanded ? "mx-auto w-full max-w-4xl" : ""}>
           <div className="mb-1.5 flex items-center justify-between text-[10px] text-slate-500">
