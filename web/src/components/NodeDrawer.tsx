@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkCjkFriendly from "remark-cjk-friendly";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -537,7 +538,7 @@ export function NodeDrawer({
 
         {node.content ? (
           <div className="cg-markdown">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+            <ReactMarkdown remarkPlugins={[remarkGfm, remarkCjkFriendly]}>
               {viewTab === "previous" && hasPrevious
                 ? node.previousContent
                 : node.content}
@@ -594,7 +595,7 @@ export function NodeDrawer({
                 </div>
                 {m.role === "assistant" ? (
                   <div className="cg-markdown">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    <ReactMarkdown remarkPlugins={[remarkGfm, remarkCjkFriendly]}>
                       {m.content}
                     </ReactMarkdown>
                   </div>

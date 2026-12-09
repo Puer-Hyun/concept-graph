@@ -17,15 +17,16 @@
     "test": "pnpm build && node --test tests/*.test.mjs"
   },
   "dependencies": {
+    "@dagrejs/dagre": "^1.1.4",
     "@modelcontextprotocol/sdk": "^1.25.0",
     "@xyflow/react": "^12.6.0",
-    "@dagrejs/dagre": "^1.1.4",
     "cors": "^2.8.5",
     "express": "^5.1.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",
+    "remark-cjk-friendly": "^2.3.4",
     "remark-gfm": "^4.0.1",
     "ws": "^8.18.2",
     "zod": "^3.25.0"
