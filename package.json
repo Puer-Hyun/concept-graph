@@ -1,0 +1,48 @@
+{
+  "name": "concept-graph",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first concept learning graph with two-way MCP & multi-agent runner integration (Pi, Claude Code, Codex, Agy, OpenAI-compatible)",
+  "bin": {
+    "concept-graph": "./dist/server/cli.js"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,web -c cyan,magenta \"tsx watch server/index.ts\" \"vite\"",
+    "build": "vite build && tsc -p tsconfig.server.json",
+    "start": "node dist/server/cli.js serve",
+    "mcp": "node dist/server/cli.js mcp",
+    "setup-agents": "node dist/server/cli.js setup-agents",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "test": "pnpm build && node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.25.0",
+    "@xyflow/react": "^12.6.0",
+    "@dagrejs/dagre": "^1.1.4",
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "ws": "^8.18.2",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/cors": "^2.8.18",
+    "@types/express": "^5.0.2",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "^4.5.0",
+    "concurrently": "^9.1.2",
+    "tailwindcss": "^4.1.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}
