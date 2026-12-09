@@ -3,8 +3,20 @@ import type { ConceptEdgeRecord, ConceptNodeRecord } from "@shared/types";
 
 export type LayoutDirection = "LR" | "TB";
 
-export const NODE_WIDTH = 276;
-export const NODE_HEIGHT = 132;
+export const NODE_WIDTH = 284;
+export const NODE_HEIGHT = 188;
+
+function rectsOverlap(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  padX = 24,
+  padY = 24
+): boolean {
+  return (
+    Math.abs(a.x - b.x) < NODE_WIDTH + padX &&
+    Math.abs(a.y - b.y) < NODE_HEIGHT + padY
+  );
+}
 
 export function computeDagrePositions(
   nodes: ConceptNodeRecord[],
@@ -12,12 +24,28 @@ export function computeDagrePositions(
   direction: LayoutDirection,
   forceAll = false
 ): Record<string, { x: number; y: number }> {
+  return computePositions(nodes, edges, direction, {
+    autoTidy: forceAll,
+    forceAll,
+  });
+}
+
+export function computePositions(
+  nodes: ConceptNodeRecord[],
+  edges: ConceptEdgeRecord[],
+  direction: LayoutDirection,
+  options: { autoTidy: boolean; forceAll?: boolean }
+): Record<string, { x: number; y: number }> {
+  const { autoTidy, forceAll = false } = options;
+
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
   g.setGraph({
     rankdir: direction,
-    nodesep: direction === "LR" ? 42 : 54,
-    ranksep: direction === "LR" ? 115 : 88,
+    align: "UL",
+    acyclicer: "greedy",
+    nodesep: direction === "LR" ? 36 : 48,
+    ranksep: direction === "LR" ? 150 : 96,
     marginx: 40,
     marginy: 40,
   });
@@ -33,18 +61,68 @@ export function computeDagrePositions(
 
   dagre.layout(g);
 
-  const positions: Record<string, { x: number; y: number }> = {};
-  for (const n of nodes) {
-    if (!forceAll && n.posX !== null && n.posY !== null) {
-      positions[n.id] = { x: n.posX, y: n.posY };
-      continue;
+  // In Auto-Tidy mode (or forceAll), give every node its fresh coherent Dagre slot
+  if (forceAll || autoTidy) {
+    const positions: Record<string, { x: number; y: number }> = {};
+    for (const n of nodes) {
+      const layouted = g.node(n.id);
+      positions[n.id] = {
+        x: Math.round((layouted?.x ?? 0) - NODE_WIDTH / 2),
+        y: Math.round((layouted?.y ?? 0) - NODE_HEIGHT / 2),
+      };
     }
-    const layouted = g.node(n.id);
-    positions[n.id] = {
-      x: Math.round((layouted?.x ?? 0) - NODE_WIDTH / 2),
-      y: Math.round((layouted?.y ?? 0) - NODE_HEIGHT / 2),
-    };
+    return positions;
   }
+
+  // Manual layout mode: keep saved positions and place new unpositioned nodes
+  // near their parent without colliding with any already-placed card.
+  const positions: Record<string, { x: number; y: number }> = {};
+  const placed: Array<{ x: number; y: number }> = [];
+
+  for (const n of nodes) {
+    if (n.posX !== null && n.posY !== null) {
+      const pos = { x: n.posX, y: n.posY };
+      positions[n.id] = pos;
+      placed.push(pos);
+    }
+  }
+
+  const parentByTarget = new Map<string, string>();
+  for (const e of edges) {
+    if (!parentByTarget.has(e.targetId)) {
+      parentByTarget.set(e.targetId, e.sourceId);
+    }
+  }
+
+  for (const n of nodes) {
+    if (positions[n.id]) continue;
+    const parentId = parentByTarget.get(n.id);
+    const parentPos = parentId ? positions[parentId] : undefined;
+    const layouted = g.node(n.id);
+
+    const candidate = parentPos
+      ? direction === "LR"
+        ? { x: parentPos.x + NODE_WIDTH + 140, y: parentPos.y }
+        : { x: parentPos.x, y: parentPos.y + NODE_HEIGHT + 88 }
+      : {
+          x: Math.round((layouted?.x ?? 0) - NODE_WIDTH / 2),
+          y: Math.round((layouted?.y ?? 0) - NODE_HEIGHT / 2),
+        };
+
+    let guard = 0;
+    while (placed.some((p) => rectsOverlap(candidate, p)) && guard < 100) {
+      if (direction === "LR") {
+        candidate.y += NODE_HEIGHT + 28;
+      } else {
+        candidate.x += NODE_WIDTH + 32;
+      }
+      guard++;
+    }
+
+    positions[n.id] = candidate;
+    placed.push(candidate);
+  }
+
   return positions;
 }
 

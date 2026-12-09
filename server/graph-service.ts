@@ -445,7 +445,8 @@ export class GraphService {
 
   spawnGhostSubconcepts(
     parentNodeId: string,
-    suggestions: SubconceptSuggestion[]
+    suggestions: SubconceptSuggestion[],
+    runnerOverride?: string
   ): ConceptNodeRecord[] {
     return this.withTransaction(() => {
       const parent = this.getNode(parentNodeId);
@@ -478,7 +479,7 @@ export class GraphService {
           content: "",
           status: "ghost",
           nodeKind: "concept",
-          runner: parent.runner,
+          runner: runnerOverride || parent.runner,
           parentIds: [parent.id],
           relation: coerceRelation(s.relation),
         });

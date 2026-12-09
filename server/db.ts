@@ -164,8 +164,8 @@ So **Unary Execute** simply means *"a single request-response RPC invocation tha
     "concept",
     "seed",
     JSON.stringify(["gRPC", "RPC", "networking"]),
-    80,
-    220,
+    null,
+    null,
     now,
     now
   );
@@ -188,8 +188,8 @@ All four call patterns (Unary + 3 Streaming modes) live inside gRPC.`,
     "concept",
     "seed",
     JSON.stringify(["architecture", "gRPC"]),
-    450,
-    80,
+    null,
+    null,
     now,
     now
   );
@@ -209,8 +209,8 @@ All four call patterns (Unary + 3 Streaming modes) live inside gRPC.`,
     "concept",
     "seed",
     JSON.stringify(["streaming", "RPC"]),
-    450,
-    360,
+    null,
+    null,
     now,
     now
   );
@@ -226,8 +226,8 @@ All four call patterns (Unary + 3 Streaming modes) live inside gRPC.`,
     "concept",
     "seed",
     JSON.stringify(["HTTP/2", "fundamentals"]),
-    840,
-    10,
+    null,
+    null,
     now,
     now
   );
@@ -243,8 +243,8 @@ All four call patterns (Unary + 3 Streaming modes) live inside gRPC.`,
     "concept",
     "seed",
     JSON.stringify(["Protobuf", "serialization"]),
-    840,
-    160,
+    null,
+    null,
     now,
     now
   );
@@ -260,8 +260,8 @@ All four call patterns (Unary + 3 Streaming modes) live inside gRPC.`,
     "concept",
     "seed",
     JSON.stringify(["SSE", "comparison"]),
-    840,
-    310,
+    null,
+    null,
     now,
     now
   );
@@ -277,8 +277,8 @@ All four call patterns (Unary + 3 Streaming modes) live inside gRPC.`,
     "concept",
     "seed",
     JSON.stringify(["GraphQL", "comparison"]),
-    840,
-    460,
+    null,
+    null,
     now,
     now
   );

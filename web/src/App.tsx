@@ -26,7 +26,7 @@ import type {
 import { api, useGraphSync } from "./api";
 import {
   collectAncestorIds,
-  computeDagrePositions,
+  computePositions,
   type LayoutDirection,
 } from "./layout";
 import { ConceptNode, type ConceptFlowNode } from "./components/ConceptNode";
@@ -36,6 +36,17 @@ import { AskModal } from "./components/AskModal";
 import { McpModal } from "./components/McpModal";
 
 const RUNNER_PREFS_KEY = "concept-graph:runner-prefs-v2";
+const AUTO_TIDY_KEY = "concept-graph:auto-tidy";
+
+function loadAutoTidy(): boolean {
+  try {
+    const raw = localStorage.getItem(AUTO_TIDY_KEY);
+    if (raw === "false") return false;
+  } catch {
+    // ignore
+  }
+  return true;
+}
 
 interface RunnerPrefs {
   activeRunner: RunnerId;
@@ -74,6 +85,7 @@ export function App() {
   const [runnerPrefs, setRunnerPrefs] = useState<RunnerPrefs>(loadRunnerPrefs);
 
   const [direction, setDirection] = useState<LayoutDirection>("LR");
+  const [autoTidy, setAutoTidy] = useState<boolean>(loadAutoTidy);
   const [statusFilter, setStatusFilter] = useState<NodeStatus | "all">("all");
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
@@ -364,12 +376,9 @@ export function App() {
     const visibleEdges = snapshot.edges.filter(
       (e) => visibleIds.has(e.sourceId) && visibleIds.has(e.targetId)
     );
-    const positions = computeDagrePositions(
-      visibleNodes,
-      visibleEdges,
-      direction,
-      false
-    );
+    const positions = computePositions(visibleNodes, visibleEdges, direction, {
+      autoTidy,
+    });
 
     setFlowNodes((prev) => {
       const prevSelectedById = new Map(
@@ -399,6 +408,7 @@ export function App() {
     activeGraphId,
     statusFilter,
     direction,
+    autoTidy,
     selectedNodeId,
     busyNodeIds,
     ancestorIds,
@@ -427,19 +437,21 @@ export function App() {
           ancestorIds.has(e.sourceId) &&
           ancestorIds.has(e.targetId);
 
-        const baseLabel = e.label || e.relation;
+        const baseLabel =
+          e.label || (e.relation === "branches" ? "" : e.relation);
         const modeSuffix = isExcluded
-          ? " · excluded"
+          ? "excluded"
           : isFull
-            ? " · full"
+            ? "full"
             : "";
+        const edgeText = [baseLabel, modeSuffix].filter(Boolean).join(" · ");
 
         return {
           id: e.id,
           source: e.sourceId,
           target: e.targetId,
           selected: isEdgeSelected,
-          label: `${baseLabel}${modeSuffix}`,
+          label: edgeText || undefined,
           animated: e.relation === "merges" || onContextPath,
           markerEnd: {
             type: MarkerType.ArrowClosed,
@@ -479,14 +491,27 @@ export function App() {
     setFlowNodes((nds) => applyNodeChanges(changes, nds));
   }, []);
 
+  const updateAutoTidy = useCallback((next: boolean) => {
+    setAutoTidy(next);
+    try {
+      localStorage.setItem(AUTO_TIDY_KEY, String(next));
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const onNodeDragStop = useCallback(
     async (_: unknown, node: ConceptFlowNode) => {
+      if (autoTidy) {
+        updateAutoTidy(false);
+        showToast("Manual layout enabled — click Layout anytime to re-tidy");
+      }
       await api.updateNode(node.id, {
         posX: Math.round(node.position.x),
         posY: Math.round(node.position.y),
       });
     },
-    []
+    [autoTidy, showToast, updateAutoTidy]
   );
 
   const onConnect = useCallback(
@@ -521,11 +546,12 @@ export function App() {
     const targetGraphId = activeGraphIdRef.current;
     if (!snapshot || !targetGraphId) return;
     const dir = nextDir ?? direction;
-    const positions = computeDagrePositions(
+    updateAutoTidy(true);
+    const positions = computePositions(
       snapshot.nodes,
       snapshot.edges,
       dir,
-      true
+      { autoTidy: true, forceAll: true }
     );
     await api.batchUpdatePositions(
       targetGraphId,
@@ -716,6 +742,15 @@ export function App() {
           const next = direction === "LR" ? "TB" : "LR";
           setDirection(next);
           handleAutoLayout(next);
+        }}
+        autoTidy={autoTidy}
+        onToggleAutoTidy={() => {
+          const next = !autoTidy;
+          if (next) {
+            handleAutoLayout();
+          } else {
+            updateAutoTidy(false);
+          }
         }}
         onAutoLayout={() => handleAutoLayout()}
         statusFilter={statusFilter}

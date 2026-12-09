@@ -37,6 +37,8 @@ interface TopBarProps {
   }) => void;
   direction: LayoutDirection;
   onToggleDirection: () => void;
+  autoTidy: boolean;
+  onToggleAutoTidy: () => void;
   onAutoLayout: () => void;
   statusFilter: NodeStatus | "all";
   onChangeStatusFilter: (status: NodeStatus | "all") => void;
@@ -59,6 +61,8 @@ export function TopBar({
   onUpdateActiveRunnerSettings,
   direction,
   onToggleDirection,
+  autoTidy,
+  onToggleAutoTidy,
   onAutoLayout,
   statusFilter,
   onChangeStatusFilter,
@@ -270,8 +274,25 @@ export function TopBar({
 
         <button
           type="button"
+          onClick={onToggleAutoTidy}
+          title={
+            autoTidy
+              ? "Auto-Tidy ON: automatically keeps branches aligned without overlaps"
+              : "Manual layout: drag cards freely (click to re-enable Auto-Tidy)"
+          }
+          className={`hidden rounded-lg border px-2.5 py-1.5 text-xs font-medium transition md:inline-flex ${
+            autoTidy
+              ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25"
+              : "border-slate-700 bg-slate-800/80 text-slate-400 hover:bg-slate-700 hover:text-slate-200"
+          }`}
+        >
+          Auto-Tidy
+        </button>
+
+        <button
+          type="button"
           onClick={onAutoLayout}
-          title="Auto-layout graph"
+          title="Tidy & save graph layout"
           className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-700"
         >
           <LayoutGrid className="h-3.5 w-3.5" />

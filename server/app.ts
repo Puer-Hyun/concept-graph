@@ -618,7 +618,7 @@ export function createAppServer(options?: { dbPath?: string }): AppServerHandle 
 
       const spawnedGhosts =
         parsed.subconcepts.length > 0
-          ? service.spawnGhostSubconcepts(node.id, parsed.subconcepts)
+          ? service.spawnGhostSubconcepts(node.id, parsed.subconcepts, runner)
           : [];
 
       broadcast({ type: "graph:updated", graphId, reason: "node_answered" });
@@ -724,7 +724,7 @@ export function createAppServer(options?: { dbPath?: string }): AppServerHandle 
 
       const spawnedGhosts =
         parsed.subconcepts.length > 0
-          ? service.spawnGhostSubconcepts(node.id, parsed.subconcepts)
+          ? service.spawnGhostSubconcepts(node.id, parsed.subconcepts, runner)
           : [];
 
       broadcast({
@@ -804,7 +804,7 @@ export function createAppServer(options?: { dbPath?: string }): AppServerHandle 
       service.updateNode(node.id, { lastError: "" });
       const spawnedGhosts =
         parsed.subconcepts.length > 0
-          ? service.spawnGhostSubconcepts(node.id, parsed.subconcepts)
+          ? service.spawnGhostSubconcepts(node.id, parsed.subconcepts, runner)
           : [];
 
       broadcast({

@@ -342,5 +342,14 @@ test("Regression: expand prompt ignores chat preview placeholder, fingerprint tr
   assert.equal(splitProtected.parent.summary, "Edited parent summary");
   assert.equal(splitProtected.children[0].content, "Manual child notes");
 
+  // 6) spawnGhostSubconcepts uses runnerOverride instead of parent's 'seed' runner
+  const spawned = service.spawnGhostSubconcepts(
+    p.id,
+    [{ title: "Override Runner Ghost", question: "Q?", relation: "branches" }],
+    "codex"
+  );
+  assert.equal(spawned.length, 1);
+  assert.equal(spawned[0].runner, "codex");
+
   db.close();
 });
