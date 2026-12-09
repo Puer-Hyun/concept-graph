@@ -10,6 +10,8 @@ import {
   GitBranch,
   History,
   Loader2,
+  Maximize2,
+  Minimize2,
   Plus,
   RefreshCw,
   Scissors,
@@ -73,6 +75,7 @@ export function NodeDrawer({
     useState<ContextPreviewResult | null>(null);
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [viewTab, setViewTab] = useState<"current" | "previous">("current");
+  const [isExpanded, setIsExpanded] = useState(false);
   const contentRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -80,7 +83,19 @@ export function NodeDrawer({
     setEditingTitle(false);
     setSelectedSnippet("");
     setViewTab("current");
+    if (!node) setIsExpanded(false);
   }, [node?.id, node?.title]);
+
+  useEffect(() => {
+    if (!isExpanded) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsExpanded(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isExpanded]);
 
   useEffect(() => {
     if (!node) {
@@ -144,38 +159,73 @@ export function NodeDrawer({
   const hasPrevious = Boolean(node.previousContent && node.previousContent.trim());
 
   return (
-    <aside className="relative z-20 flex h-full w-[420px] max-w-[45vw] min-w-[320px] shrink-0 flex-col border-l border-slate-800 bg-[#0d131f]">
-      {/* Header: Ancestor Breadcrumb + Close */}
+    <aside
+      className={
+        isExpanded
+          ? "absolute inset-0 z-30 flex h-full w-full flex-col bg-[#0d131f]"
+          : "relative z-20 flex h-full w-[420px] max-w-[45vw] min-w-[320px] shrink-0 flex-col border-l border-slate-800 bg-[#0d131f]"
+      }
+    >
+      {/* Header: Ancestor Breadcrumb + Expand/Restore + Close */}
       <div className="border-b border-slate-800/90 px-4 py-3">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-400">
-            {ancestors.length === 0 ? (
-              <span className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">
-                Root Concept
-              </span>
-            ) : (
-              ancestors.map((anc, i) => (
-                <span key={anc.id} className="inline-flex items-center gap-1">
-                  {i > 0 && <ChevronRight className="h-3 w-3 text-slate-600" />}
-                  <button
-                    type="button"
-                    onClick={() => onSelectNode(anc.id)}
-                    className="max-w-[120px] truncate rounded bg-slate-800/90 px-1.5 py-0.5 text-sky-300 hover:bg-slate-700"
-                  >
-                    {anc.title}
-                  </button>
+        <div className={isExpanded ? "mx-auto w-full max-w-4xl" : ""}>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-400">
+              {ancestors.length === 0 ? (
+                <span className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">
+                  Root Concept
                 </span>
-              ))
-            )}
+              ) : (
+                ancestors.map((anc, i) => (
+                  <span key={anc.id} className="inline-flex items-center gap-1">
+                    {i > 0 && <ChevronRight className="h-3 w-3 text-slate-600" />}
+                    <button
+                      type="button"
+                      onClick={() => onSelectNode(anc.id)}
+                      className="max-w-[160px] truncate rounded bg-slate-800/90 px-1.5 py-0.5 text-sky-300 hover:bg-slate-700"
+                    >
+                      {anc.title}
+                    </button>
+                  </span>
+                ))
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setIsExpanded((v) => !v)}
+                title={
+                  isExpanded
+                    ? "Restore side drawer (Esc)"
+                    : "Expand to full screen"
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-700 hover:text-white"
+              >
+                {isExpanded ? (
+                  <>
+                    <Minimize2 className="h-3 w-3" />
+                    Restore
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="h-3 w-3" />
+                    Expand
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsExpanded(false);
+                  onClose();
+                }}
+                title="Close"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
 
         {/* Title */}
         {editingTitle ? (
@@ -297,14 +347,20 @@ export function NodeDrawer({
             <Trash2 className="h-3.5 w-3.5" />
           </button>
         </div>
+        </div>
       </div>
 
       {/* Scrollable Body */}
       <div
         ref={contentRef}
         onMouseUp={handleMouseUp}
-        className="flex-1 space-y-3.5 overflow-y-auto px-4 py-4"
+        className="flex-1 overflow-y-auto px-4 py-4"
       >
+        <div
+          className={`space-y-3.5 ${
+            isExpanded ? "mx-auto w-full max-w-4xl" : ""
+          }`}
+        >
         {selectedSnippet && (
           <div className="sticky top-0 z-10 flex items-center justify-between gap-2 rounded-xl border border-indigo-400/50 bg-indigo-950/95 px-3 py-2 shadow-lg backdrop-blur">
             <span className="truncate text-xs text-indigo-100">
@@ -556,6 +612,7 @@ export function NodeDrawer({
             <span>{runner} is explaining this concept and proposing branches...</span>
           </div>
         )}
+        </div>
       </div>
 
       {/* Footer: Follow-up Chat Input */}
@@ -563,40 +620,42 @@ export function NodeDrawer({
         onSubmit={handleChatSubmit}
         className="border-t border-slate-800 bg-[#0b101b] p-3"
       >
-        <div className="mb-1.5 flex items-center justify-between text-[10px] text-slate-500">
-          <span>
-            Follow up inside this card ({runner} · uses previewed context)
-          </span>
-          {node.status !== "mastered" && (
-            <button
-              type="button"
-              onClick={() => onUpdateNode(node.id, { status: "mastered" })}
-              className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300"
-            >
-              <CheckCircle2 className="h-3 w-3" />
-              Mark Mastered
-            </button>
-          )}
-        </div>
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={chatInput}
-            onChange={(e) => setChatInput(e.target.value)}
-            placeholder="Ask a follow-up question on this concept..."
-            className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
-          />
-          <button
-            type="submit"
-            disabled={isBusy || !chatInput.trim()}
-            className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-3 py-2 text-white hover:bg-indigo-500 disabled:opacity-40"
-          >
-            {isBusy ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
+        <div className={isExpanded ? "mx-auto w-full max-w-4xl" : ""}>
+          <div className="mb-1.5 flex items-center justify-between text-[10px] text-slate-500">
+            <span>
+              Follow up inside this card ({runner} · uses previewed context)
+            </span>
+            {node.status !== "mastered" && (
+              <button
+                type="button"
+                onClick={() => onUpdateNode(node.id, { status: "mastered" })}
+                className="inline-flex items-center gap-1 text-emerald-400 hover:text-emerald-300"
+              >
+                <CheckCircle2 className="h-3 w-3" />
+                Mark Mastered
+              </button>
             )}
-          </button>
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              placeholder="Ask a follow-up question on this concept..."
+              className="flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
+            />
+            <button
+              type="submit"
+              disabled={isBusy || !chatInput.trim()}
+              className="inline-flex items-center justify-center rounded-xl bg-indigo-600 px-3 py-2 text-white hover:bg-indigo-500 disabled:opacity-40"
+            >
+              {isBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
+            </button>
+          </div>
         </div>
       </form>
     </aside>
