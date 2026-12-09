@@ -464,7 +464,7 @@ export async function detectRunners(): Promise<RunnerInfo[]> {
       label: "Antigravity (Agy)",
       available: Boolean(agy.resolved),
       command: agy.resolved || agy.command,
-      description: "Reuse your local Agy CLI auth/models (-p --output-format text)",
+      description: "Reuse your local Agy CLI auth/models (--output-format text --print)",
       billingKind: "cli-account",
     },
     {
@@ -541,6 +541,18 @@ function spawnCli(
     }
     child.stdin.end();
   });
+}
+
+export function buildAgyArgs(params: {
+  prompt: string;
+  model?: string;
+  effort?: string;
+}): string[] {
+  const args = ["--output-format", "text", "--disable-slash-commands"];
+  if (params.model) args.push("--model", params.model);
+  if (params.effort) args.push("--effort", params.effort);
+  args.push(`--print=${params.prompt}`);
+  return args;
 }
 
 export interface RunLearningPromptParams extends RunnerOptions {
@@ -724,11 +736,8 @@ export async function runLearningPrompt(
   }
 
   // agy
-  const args = ["-p", "--output-format", "text", "--disable-slash-commands"];
-  if (model) args.push("--model", model);
-  if (effort) args.push("--effort", effort);
   const combinedPrompt = `${params.systemPrompt}\n\n---\n\n${params.prompt}`;
-  args.push(combinedPrompt);
+  const args = buildAgyArgs({ prompt: combinedPrompt, model, effort });
   const res = await spawnCli(bin, args, { timeoutMs });
   const text = res.stdout.trim();
   if (res.code !== 0) {

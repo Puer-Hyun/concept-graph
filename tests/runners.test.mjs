@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import {
+  buildAgyArgs,
   detectRunners,
   discoverRunnerModels,
   parseAgyModelsOutput,
@@ -157,4 +158,23 @@ test("discoverRunnerModels returns aliases and effortLevels for claude", async (
   assert.ok(catalog.models.some((m) => m.id === "sonnet"));
   assert.ok(catalog.models.some((m) => m.id === "opus"));
   assert.ok(catalog.effortLevels.includes("medium"));
+});
+
+test("buildAgyArgs places flags before --print=<prompt> and preserves leading-dash prompts", () => {
+  const args = buildAgyArgs({
+    prompt: "- leading dash prompt",
+    model: "gemini-4-hydrogen-medium",
+    effort: "medium",
+  });
+  assert.deepEqual(args, [
+    "--output-format",
+    "text",
+    "--disable-slash-commands",
+    "--model",
+    "gemini-4-hydrogen-medium",
+    "--effort",
+    "medium",
+    "--print=- leading dash prompt",
+  ]);
+  assert.ok(!args.includes("-p"));
 });
